@@ -171,6 +171,45 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .menu-toggle[aria-expanded="true"] span:nth-child(2) { top: 21.5px; transform: rotate(-45deg); }
 .menu-scrim { display: none; }
 
+/* Pill Nav (React Bits) — только на компе с мышкой: стеклянная «таблетка», белая заливка
+   поднимается снизу при наведении, текст прокручивается, точка пружинит к текущему разделу */
+@media (min-width: 761px) {
+  .nav-list {
+    --roll: calc(15px + .7em);
+    position: relative; gap: 2px; height: 36px; padding: 3px; border-radius: 999px;
+    background: rgba(38,38,42,.55);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.07), 0 10px 24px -14px rgba(0,0,0,.8);
+  }
+  .nav-list li { display: flex; }
+  .nav-list a {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    height: 100%; padding: 0 14px; overflow: hidden; isolation: isolate;
+    font-size: 13px; font-weight: 500; letter-spacing: -.005em; color: rgba(245,245,247,.64);
+  }
+  .pn-face { display: inline-block; transition: transform .36s cubic-bezier(.22,1,.36,1); }
+  .pn-alt {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #121016; transform: translateY(var(--roll)); transition: transform .36s cubic-bezier(.22,1,.36,1);
+  }
+  .pn-fill {
+    position: absolute; top: 100%; left: 50%; z-index: -1;
+    width: var(--fill, 200%); height: var(--fill, 200%);
+    margin: calc(var(--fill, 200%) / -2) 0 0 calc(var(--fill, 200%) / -2);
+    border-radius: 50%; background: linear-gradient(180deg, #fff 0%, #ebebf0 100%);
+    transform: scale(0); transition: transform .36s cubic-bezier(.4,0,.2,1); pointer-events: none;
+  }
+  .nav-list a:is(:hover, :focus-visible) .pn-fill { transform: scale(1); transition: transform .55s cubic-bezier(.22,1,.36,1); }
+  .nav-list a:is(:hover, :focus-visible) .pn-face { transform: translateY(calc(var(--roll) * -1)); transition-duration: .5s; }
+  .nav-list a:is(:hover, :focus-visible) .pn-alt { transform: none; transition-duration: .5s; }
+  .nav-list a:focus-visible { outline-offset: -2px; }
+  .pn-dot {
+    position: absolute; left: 0; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 999px;
+    background: #f4f4f5; opacity: 0; pointer-events: none; transition: background-color .3s; will-change: transform, opacity;
+  }
+  .nav-list.dot-lit .pn-dot { background: #121016; }
+}
+@media (max-width: 760px) { .pn-alt, .pn-fill, .pn-dot { display: none; } }
+
 @media (max-width: 760px) {
   .menu-toggle { display: inline-block; }
   .header-cta { display: none; }
@@ -284,6 +323,17 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   transition: transform .5s var(--spring), background-color .3s;
 }
 .card:hover { background: var(--surface-2); }
+
+/* Spotlight Card (React Bits): мягкий свет за курсором под контентом + подсветка рамки сверху */
+.spotlight { position: relative; isolation: isolate; }
+.spotlight__light, .spotlight__edge { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
+.spotlight__light { z-index: -1; }
+.spotlight__edge {
+  z-index: 3; padding: 1px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
 .card:has(.card-link:active) { transform: scale(.985); transition-duration: .12s; }
 .card:has(.card-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
 .card--wide { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.15fr; }
@@ -1142,6 +1192,88 @@ async function initScene() {
 const kick = () => initScene().catch((e) => console.warn('[hero] scene error', e));
 if ('requestIdleCallback' in window) requestIdleCallback(kick, { timeout: 1500 });
 else setTimeout(kick, 300);
+</script>
+
+<!-- Spotlight Card (React Bits) на блоки: проекты, сертификаты, списки -->
+<script src="spotlight.js"></script>
+<script>
+spotlight(document.querySelectorAll('.card, .cred'), { intensity: 0.14, size: 280, borderGlow: 0.55 });
+spotlight(document.querySelectorAll('.group'), { intensity: 0.1, size: 220, borderGlow: 0.45 });
+</script>
+
+<!-- Pill Nav (React Bits) для меню сверху: заливка, прокрутка текста и пружинящая точка -->
+<script>
+(() => {
+  const list = document.querySelector('.nav-list');
+  if (!list) return;
+  const links = [...list.querySelectorAll('a')];
+  links.forEach((a) => {
+    const label = a.textContent.trim();
+    a.textContent = '';
+    const fill = Object.assign(document.createElement('span'), { className: 'pn-fill' });
+    const face = Object.assign(document.createElement('span'), { className: 'pn-face', textContent: label });
+    const alt = Object.assign(document.createElement('span'), { className: 'pn-alt', textContent: label });
+    fill.setAttribute('aria-hidden', 'true');
+    alt.setAttribute('aria-hidden', 'true');
+    a.append(fill, face, alt);
+  });
+  const dot = Object.assign(document.createElement('span'), { className: 'pn-dot' });
+  dot.setAttribute('aria-hidden', 'true');
+  list.append(dot);
+
+  // круг заливки должен закрыть пункт целиком, поднимаясь снизу из центра
+  const measure = () => links.forEach((a) => {
+    const reach = Math.ceil(2 * Math.sqrt((a.offsetWidth / 2) ** 2 + a.offsetHeight ** 2)) + 2;
+    a.style.setProperty('--fill', `${reach}px`);
+  });
+
+  // точка под текущим разделом: пружина (k=360, небольшой отскок)
+  const st = { x: 0, v: 0, alpha: 0 };
+  let raf = 0, last = 0;
+  const active = () => links.find((a) => a.hasAttribute('aria-current'));
+  const tick = (now) => {
+    raf = 0;
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    const a = active();
+    let busy = false;
+    if (a) {
+      const center = a.offsetLeft + a.offsetWidth / 2;
+      if (st.alpha < 0.02) { st.x = center; st.v = 0; }
+      const k = 360, steps = Math.ceil(dt / (1 / 240)), h = dt / steps;
+      for (let i = 0; i < steps; i++) { st.v += (-k * (st.x - center) - 2 * 0.85 * Math.sqrt(k) * st.v) * h; st.x += st.v * h; }
+      st.alpha += (1 - st.alpha) * (1 - Math.exp(-dt / 0.1));
+      busy = Math.abs(st.x - center) > 0.05 || Math.abs(st.v) > 0.5 || st.alpha < 0.999;
+    } else {
+      st.alpha += (0 - st.alpha) * (1 - Math.exp(-dt / 0.1));
+      busy = st.alpha > 0.002;
+    }
+    const pull = Math.min(2.2, Math.abs(st.v) / 700);
+    dot.style.transform = `translate3d(${st.x}px, 0, 0) scaleX(${1 + pull})`;
+    dot.style.opacity = st.alpha.toFixed(3);
+    if (busy) raf = requestAnimationFrame(tick);
+  };
+  const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
+
+  // точка темнеет, когда белая заливка накрывает активный пункт
+  links.forEach((a) => {
+    a.addEventListener('pointerenter', () => list.classList.toggle('dot-lit', a.hasAttribute('aria-current')));
+    a.addEventListener('pointerleave', () => list.classList.remove('dot-lit'));
+  });
+  new MutationObserver(wake).observe(list, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+  new ResizeObserver(() => { measure(); wake(); }).observe(list);
+  document.fonts?.ready?.then(() => { measure(); wake(); });
+  measure();
+  wake();
+
+  // появление: пункты по очереди выезжают слева
+  if (matchMedia('(min-width: 761px)').matches) {
+    links.forEach((a, i) => a.parentElement.animate(
+      [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 560, delay: 200 + i * 50, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }
+    ));
+  }
+})();
 </script>
 
 <!-- Свечение рейки: следим, где курсор и насколько он близко к линии -->
