@@ -360,6 +360,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .group .v { color: var(--text-2); text-align: right; }
 @media (max-width: 860px) { .about { grid-template-columns: 1fr; } }
 
+/* бейдж на ленте */
+.about-side { display: grid; gap: 1.25rem; }
+.badge-stage, .badge-stage.lanyard { position: relative; height: clamp(380px, 42vw, 480px); }
+.badge-fallback { position: absolute; left: 50%; top: 20%; height: 62%; aspect-ratio: 1.6 / 2.25; object-fit: cover; translate: -50% 0; border-radius: 14px; background: #fff; }
+.badge-stage.lanyard .badge-fallback { display: none; }
+.lanyard { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.lanyard-canvas { display: block; width: 100%; height: 100%; }
+
 /* ════════════════════════════════════════════════
    НАВЫКИ
 ════════════════════════════════════════════════ */
@@ -629,6 +637,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
         </div>
       </div>
 
+      <div class="about-side">
+      <!-- Бейдж на ленте (React Bits Lanyard → lanyard.js). Тяни, кидай, клик — переворот -->
+      <div class="badge-stage reveal" id="badge-stage" style="--d:.04s">
+        <img class="badge-fallback" src="img/me.webp" alt="Maxim Samarin in a snowboard hood and goggles" width="1160" height="864" loading="lazy" />
+      </div>
       <ul class="group reveal" style="--d:.08s">
         <li><span class="k">University</span><span class="v">Astana IT University</span></li>
         <li><span class="k">Year</span><span class="v">2nd year</span></li>
@@ -637,6 +650,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
         <li><span class="k">Also</span><span class="v">JavaScript, Python, Bash, C++</span></li>
         <li><span class="k">Looking for</span><span class="v">Internships</span></li>
       </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -1074,6 +1088,33 @@ async function initScene() {
 const kick = () => initScene().catch((e) => console.warn('[hero] scene error', e));
 if ('requestIdleCallback' in window) requestIdleCallback(kick, { timeout: 1500 });
 else setTimeout(kick, 300);
+</script>
+
+<!-- Бейдж на ленте: грузим, только когда секция About близко к экрану -->
+<script type="module">
+const badge = document.getElementById('badge-stage');
+const canGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+if (badge && canGL) {
+  const io = new IntersectionObserver(async ([entry]) => {
+    if (!entry.isIntersecting) return;
+    io.disconnect();
+    try {
+      const { mountLanyard } = await import('./lanyard.js');
+      mountLanyard(badge, {
+        frontImage: 'img/me.webp',
+        cardColor: '#ffffff',
+        finish: 'glossy',
+        metal: 'graphite',
+        strapColor: '#1c1c1f',
+        size: 0.62,
+        strapLength: 0.35,
+        damping: 0.75,
+        breeze: 0.3
+      });
+    } catch (e) { console.warn('[badge] lanyard failed, keeping static photo', e); }
+  }, { rootMargin: '300px 0px' });
+  io.observe(badge);
+}
 </script>
 
 </body>
