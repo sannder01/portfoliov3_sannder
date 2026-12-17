@@ -824,7 +824,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 ════════════════════════════════════════════════ -->
 <script>
 (() => {
-  const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  // параллакс hero при скролле тоже всегда включён, независимо от системной настройки анимаций
+  const reduceMQ = { matches: false, addEventListener() {} };
   document.getElementById('year').textContent = new Date().getFullYear();
 
   /* ── Мобильное меню ── */
@@ -925,7 +926,8 @@ async function initScene() {
   try { THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
   catch (err) { console.warn('[hero] Three.js failed to load, using CSS fallback.', err); return; }
 
-  const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  // 3D-сцена работает всегда, даже если в системе выключены анимации (prefers-reduced-motion)
+  const reduceMQ = { matches: false, addEventListener() {} };
   const coarse = matchMedia('(pointer: coarse)').matches;
   const lowPower = coarse || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
 

@@ -708,6 +708,7 @@ const DEFAULTS = {
   imageFocusX: 0.5,
   imageFocusY: 0.5,
   printFaces: false,
+  respectReducedMotion: false,
   cardColor: '#ffffff',
   orientation: 'portrait',
   finish: 'glossy',
@@ -866,7 +867,10 @@ export function mountLanyard(container, options = {}) {
   let hovering = false;
   let press = null;
   let imageToken = 0;
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  // respectReducedMotion: false — влёт и ветерок работают, даже если в системе выключены анимации
+  const reducedMotion = s.respectReducedMotion
+    ? window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    : false;
 
   const paintFaces = () => {
     const color = parseColor(s.cardColor, [1, 1, 1]);
