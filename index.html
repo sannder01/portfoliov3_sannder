@@ -395,6 +395,18 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     radial-gradient(240px 18px at var(--x) 50%, hsl(var(--glow) / 12%), transparent);
 }
 .badge-rail.is-far::before, .badge-rail.is-far::after { transition-duration: .75s; }
+.badge-hint { text-align: center; margin-top: -.5rem; }
+.badge-hint .touch { display: none; }
+@media (hover: none) { .badge-hint .mouse { display: none; } .badge-hint .touch { display: inline; } }
+.badge-stage:not(.is-live) + .badge-hint { display: none; }
+
+/* телефон/планшет: бейдж сразу под заголовком, рейка прямо над ним (её top выставляет скрипт) */
+@media (max-width: 860px) {
+  .about-side { display: contents; }
+  .badge-stage { order: -1; height: clamp(300px, 88vw, 380px); }
+  .badge-hint { order: -1; margin-top: calc(-1 * clamp(3rem, 14vw, 4rem)); }
+  .about .group { order: 1; }
+}
 #badge-overlay { position: absolute; inset: 0 0 -25vh 0; height: auto; z-index: 20; pointer-events: none; overflow: hidden; }
 .lanyard { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .lanyard-canvas { display: block; width: 100%; height: 100%; }
@@ -676,6 +688,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
       <div class="badge-stage" id="badge-stage">
         <img class="badge-fallback" src="img/me.webp" alt="Maxim Samarin in a snowboard hood and goggles" width="1160" height="864" loading="lazy" />
       </div>
+      <p class="badge-hint small" aria-hidden="true"><span class="mouse">Drag it · click to flip</span><span class="touch">Drag it · tap to flip</span></p>
       <ul class="group reveal" style="--d:.08s">
         <li><span class="k">University</span><span class="v">Astana IT University</span></li>
         <li><span class="k">Year</span><span class="v">2nd year</span></li>
@@ -1128,7 +1141,22 @@ else setTimeout(kick, 300);
 <script>
 (() => {
   const rail = document.getElementById('badge-rail');
-  if (!rail || matchMedia('(hover: none)').matches) return;
+  if (!rail) return;
+
+  // на узком экране рейка висит прямо над бейджем, на широком — вверху секции (из CSS)
+  const narrow = matchMedia('(max-width: 860px)');
+  const placeRail = () => {
+    if (!narrow.matches) { rail.style.top = ''; return; }
+    const badge = document.getElementById('badge-stage');
+    const top = badge.getBoundingClientRect().top - rail.offsetParent.getBoundingClientRect().top;
+    rail.style.top = `${Math.round(top - rail.offsetHeight / 2 - 4)}px`;
+  };
+  window.placeBadgeRail = placeRail;
+  placeRail();
+  addEventListener('resize', placeRail);
+  new ResizeObserver(placeRail).observe(document.getElementById('about'));
+
+  if (matchMedia('(hover: none)').matches) return;
   let x = -1e4, y = -1e4, queued = 0;
   const update = () => {
     queued = 0;
@@ -1164,12 +1192,14 @@ if (badge && canGL) {
       mountLanyard(overlay, {
         passthrough: true,
         frontImage: 'img/me.webp',
+        printFaces: true,
+        imageFocusX: 0.42,
         cardColor: '#ffffff',
         finish: 'glossy',
         metal: 'graphite',
         strapColor: '#1c1c1f',
         anchor: () => spot().x,
-        anchorTopPx: () => { const r = document.getElementById('badge-rail'); return r.offsetTop + r.offsetHeight / 2; },
+        anchorTopPx: () => { window.placeBadgeRail?.(); const r = document.getElementById('badge-rail'); return r.offsetTop + r.offsetHeight / 2; },
         cardTopPx: () => Math.round(spot().top + spot().h * 0.16),
         cardHeightPx: () => Math.round(spot().h * 0.66),
         damping: 0.75,

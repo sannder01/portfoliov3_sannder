@@ -413,19 +413,22 @@ const buildWeaveTexture = () => {
   return texture;
 };
 
-const drawFitted = (ctx, image, width, height, fit) => {
+// focusX/focusY (0…1) — какая точка фото остаётся в кадре при cover-обрезке (0.5 = центр)
+const drawFitted = (ctx, image, width, height, fit, focusX = 0.5, focusY = 0.5) => {
   const scale = (fit === 'contain' ? Math.min : Math.max)(width / image.width, height / image.height);
   const w = image.width * scale;
   const h = image.height * scale;
-  ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+  const x = clamp(width / 2 - focusX * w, width - w, 0);
+  const y = clamp(height / 2 - focusY * h, height - h, 0);
+  ctx.drawImage(image, fit === 'contain' ? (width - w) / 2 : x, fit === 'contain' ? (height - h) / 2 : y, w, h);
 };
 
-const paintFace = (canvas, image, color, fit) => {
+const paintFace = (canvas, image, color, fit, focusX, focusY) => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.fillStyle = toCss(color);
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  if (image) drawFitted(ctx, image, canvas.width, canvas.height, fit);
+  if (image) drawFitted(ctx, image, canvas.width, canvas.height, fit, focusX, focusY);
 };
 
 const paintStrap = (canvas, image, color) => {
@@ -702,6 +705,9 @@ const DEFAULTS = {
   frontImage: undefined,
   backImage: undefined,
   imageFit: 'cover',
+  imageFocusX: 0.5,
+  imageFocusY: 0.5,
+  printFaces: false,
   cardColor: '#ffffff',
   orientation: 'portrait',
   finish: 'glossy',
@@ -794,6 +800,19 @@ export function mountLanyard(container, options = {}) {
   });
   frontMaterial.onBeforeCompile = injectFoil;
   backMaterial.onBeforeCompile = injectFoil;
+  // printFaces: фото как напечатанное — своё изображение светится «само» (emissive) в настоящих цветах,
+  // освещение сцены только слегка добавляет объём, а глянец/блики остаются поверх. Без тонмаппинга,
+  // иначе белый уходит в серый, а контраст фото проседает
+  if (s.printFaces) {
+    [[frontMaterial, frontTexture], [backMaterial, backTexture]].forEach(([material, texture]) => {
+      material.emissive.set(0xffffff);
+      material.emissiveMap = texture;
+      material.emissiveIntensity = 0.84;
+      material.color.setScalar(0.18);
+      material.envMapIntensity = 0.55;
+      material.toneMapped = false;
+    });
+  }
   const edgeMaterial = new THREE.MeshPhysicalMaterial();
   const metalMaterial = new THREE.MeshStandardMaterial({ metalness: 1 });
   const bandMaterial = new THREE.MeshPhysicalMaterial({
@@ -861,8 +880,8 @@ export function mountLanyard(container, options = {}) {
       frontTexture.dispose();
       backTexture.dispose();
     }
-    paintFace(frontCanvas, images.front, color, s.imageFit);
-    paintFace(backCanvas, images.back || images.front, color, s.imageFit);
+    paintFace(frontCanvas, images.front, color, s.imageFit, s.imageFocusX, s.imageFocusY);
+    paintFace(backCanvas, images.back || images.front, color, s.imageFit, s.imageFocusX, s.imageFocusY);
     frontTexture.needsUpdate = true;
     backTexture.needsUpdate = true;
     start();
