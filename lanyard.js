@@ -801,6 +801,12 @@ export function mountLanyard(container, options = {}) {
   });
   frontMaterial.onBeforeCompile = injectFoil;
   backMaterial.onBeforeCompile = injectFoil;
+  // лицевые стороны всегда рисуются поверх корпуса карточки, без мерцания
+  [frontMaterial, backMaterial].forEach(material => {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -2;
+    material.polygonOffsetUnits = -2;
+  });
   // printFaces: фото как напечатанное — своё изображение светится «само» (emissive) в настоящих цветах,
   // освещение сцены только слегка добавляет объём, а глянец/блики остаются поверх. Без тонмаппинга,
   // иначе белый уходит в серый, а контраст фото проседает
@@ -808,6 +814,7 @@ export function mountLanyard(container, options = {}) {
     [[frontMaterial, frontTexture], [backMaterial, backTexture]].forEach(([material, texture]) => {
       material.emissive.set(0xffffff);
       material.emissiveMap = texture;
+      material.normalMap = null; // мелкий рельеф бумаги рябил при движении поверх фото
       material.emissiveIntensity = 0.84;
       material.color.setScalar(0.18);
       material.envMapIntensity = 0.55;
@@ -919,7 +926,12 @@ export function mountLanyard(container, options = {}) {
     if (viewHeight * aspect < minimumWidth) viewHeight = minimumWidth / aspect;
     const viewWidth = viewHeight * aspect;
     camera.aspect = aspect;
-    camera.position.set(0, 0, viewHeight / 2 / Math.tan((FOV * Math.PI) / 360));
+    const cameraZ = viewHeight / 2 / Math.tan((FOV * Math.PI) / 360);
+    camera.position.set(0, 0, cameraZ);
+    // ближняя/дальняя плоскость под расстояние до карточки: при большом контейнере камера далеко,
+    // и с near=0.1 точности глубины не хватало — фото мерцало сквозь белую основу (z-fighting)
+    camera.near = Math.max(0.1, cameraZ * 0.25);
+    camera.far = cameraZ * 3 + 20;
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
