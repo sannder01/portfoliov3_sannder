@@ -362,9 +362,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* бейдж на ленте */
 .about-side { display: grid; gap: 1.25rem; }
-.badge-stage, .badge-stage.lanyard { position: relative; height: clamp(380px, 42vw, 480px); }
+.badge-stage { position: relative; height: clamp(380px, 42vw, 480px); }
 .badge-fallback { position: absolute; left: 50%; top: 20%; height: 62%; aspect-ratio: 1.6 / 2.25; object-fit: cover; translate: -50% 0; border-radius: 14px; background: #fff; }
-.badge-stage.lanyard .badge-fallback { display: none; }
+.badge-stage.is-live .badge-fallback { display: none; }
+#about { position: relative; }
+/* рейка сверху: к краям плавно гаснет, при наведении чуть светится; к ней крепится лента бейджа */
+.badge-rail {
+  position: absolute; left: 0; right: 0; top: 28px; height: 2px; z-index: 19;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.22) 22%, rgba(255,255,255,.3) 50%, rgba(255,255,255,.22) 78%, transparent);
+  transition: background .5s var(--spring), box-shadow .5s var(--spring), filter .5s var(--spring);
+}
+.badge-rail::before { content: ''; position: absolute; inset: -12px 0; } /* зона наведения пошире самой линии */
+.badge-rail:hover {
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.5) 22%, rgba(255,255,255,.75) 50%, rgba(255,255,255,.5) 78%, transparent);
+  filter: drop-shadow(0 0 6px rgba(255,255,255,.45));
+}
+#badge-overlay { position: absolute; inset: 0 0 -25vh 0; height: auto; z-index: 20; pointer-events: none; overflow: hidden; }
 .lanyard { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .lanyard-canvas { display: block; width: 100%; height: 100%; }
 
@@ -611,6 +624,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 <!-- ════════════════ ОБО МНЕ ════════════════ -->
 <section class="section" id="about" aria-labelledby="about-title">
+  <!-- слой без рамки: бейдж рисуется поверх всей секции, клики проходят сквозь, кроме самой карточки -->
+  <div class="badge-rail" id="badge-rail" aria-hidden="true"></div>
+  <div id="badge-overlay" aria-hidden="true"></div>
   <div class="wrap">
     <header class="section-head reveal">
       <p class="kicker">About</p>
@@ -639,7 +655,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
       <div class="about-side">
       <!-- Бейдж на ленте (React Bits Lanyard → lanyard.js). Тяни, кидай, клик — переворот -->
-      <div class="badge-stage reveal" id="badge-stage" style="--d:.04s">
+      <div class="badge-stage" id="badge-stage">
         <img class="badge-fallback" src="img/me.webp" alt="Maxim Samarin in a snowboard hood and goggles" width="1160" height="864" loading="lazy" />
       </div>
       <ul class="group reveal" style="--d:.08s">
@@ -1100,17 +1116,27 @@ if (badge && canGL) {
     io.disconnect();
     try {
       const { mountLanyard } = await import('./lanyard.js');
-      mountLanyard(badge, {
+      const overlay = document.getElementById('badge-overlay');
+      // где висит карточка в покое — считаем по пустому блоку badge-stage в правой колонке
+      const spot = () => {
+        const o = overlay.getBoundingClientRect(), b = badge.getBoundingClientRect();
+        return { x: (b.left + b.width / 2 - o.left) / o.width, top: b.top - o.top, h: b.height };
+      };
+      mountLanyard(overlay, {
+        passthrough: true,
         frontImage: 'img/me.webp',
         cardColor: '#ffffff',
         finish: 'glossy',
         metal: 'graphite',
         strapColor: '#1c1c1f',
-        size: 0.62,
-        strapLength: 0.35,
+        anchor: () => spot().x,
+        anchorTopPx: () => document.getElementById('badge-rail').offsetTop + 1,
+        cardTopPx: () => Math.round(spot().top + spot().h * 0.16),
+        cardHeightPx: () => Math.round(spot().h * 0.66),
         damping: 0.75,
         breeze: 0.3
       });
+      badge.classList.add('is-live');
     } catch (e) { console.warn('[badge] lanyard failed, keeping static photo', e); }
   }, { rootMargin: '300px 0px' });
   io.observe(badge);

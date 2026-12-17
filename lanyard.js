@@ -876,9 +876,22 @@ export function mountLanyard(container, options = {}) {
     start();
   };
 
+  // Пиксельная раскладка (для режима «без рамки»): anchor — доля ширины или функция,
+  // cardHeightPx / cardTopPx — размер и положение карточки в пикселях от верха контейнера
+  const resolve = v => (typeof v === 'function' ? v(view) : v);
+  const framing = () => ({
+    anchor: typeof resolve(s.anchor) === 'number' ? resolve(s.anchor) : ANCHORS[s.anchor] ?? 0.5,
+    cardHeightPx: resolve(s.cardHeightPx),
+    cardTopPx: resolve(s.cardTopPx),
+    anchorTopPx: resolve(s.anchorTopPx)
+  });
+
   const frameView = () => {
+    const f = framing();
     const aspect = view.width / view.height;
-    let viewHeight = layout.height / clamp(s.size, 0.15, 0.9);
+    let viewHeight = f.cardHeightPx
+      ? (layout.height * view.height) / f.cardHeightPx
+      : layout.height / clamp(s.size, 0.15, 0.9);
     const minimumWidth = layout.width / 0.72;
     if (viewHeight * aspect < minimumWidth) viewHeight = minimumWidth / aspect;
     const viewWidth = viewHeight * aspect;
@@ -890,9 +903,14 @@ export function mountLanyard(container, options = {}) {
     foilUniforms.foilKey.value.set(-2.5, 4, 6).normalize().transformDirection(camera.matrixWorldInverse);
     foilUniforms.foilFill.value.set(3, -1, 4).normalize().transformDirection(camera.matrixWorldInverse);
     foilUniforms.foilTop.value.set(0.5, 4.5, 8).normalize().transformDirection(camera.matrixWorldInverse);
-    const anchorX = ((ANCHORS[s.anchor] ?? 0.5) - 0.5) * viewWidth;
-    const anchorY = viewHeight / 2 + 0.2;
-    const cardTop = viewHeight / 2 - viewHeight * mix(0.12, 0.42, clamp(s.strapLength, 0, 1));
+    const anchorX = (f.anchor - 0.5) * viewWidth;
+    // anchorTopPx — лента крепится к точке внутри контейнера (например, к полоске-рейке)
+    const anchorY = f.anchorTopPx != null
+      ? viewHeight / 2 - (viewHeight * f.anchorTopPx) / view.height
+      : viewHeight / 2 + 0.2;
+    const cardTop = f.cardTopPx != null
+      ? viewHeight / 2 - (viewHeight * f.cardTopPx) / view.height
+      : viewHeight / 2 - viewHeight * mix(0.12, 0.42, clamp(s.strapLength, 0, 1));
     const hangTop = cardTop + (layout.hangY - layout.height / 2);
     sim.anchor.set(anchorX, anchorY, 0);
     configureSimulation(sim, layout, anchorY - hangTop);
@@ -917,7 +935,7 @@ export function mountLanyard(container, options = {}) {
       ring.position.set(0, layout.ringY, 0);
       applied.framingKey = '';
     }
-    const framingKey = `${layoutKey}|${s.size}|${s.anchor}|${s.strapLength}|${view.width}|${view.height}`;
+    const framingKey = `${layoutKey}|${s.size}|${JSON.stringify(framing())}|${s.strapLength}|${view.width}|${view.height}`;
     if (framingKey !== applied.framingKey) {
       frameView();
       if (!placed) {
@@ -972,7 +990,8 @@ export function mountLanyard(container, options = {}) {
       clampMesh.geometry.dispose();
       clampMesh.geometry = buildClampGeometry(strapScale);
     }
-    canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
+    if (s.passthrough) canvas.style.pointerEvents = 'none';
+    else canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
 
     applied = { layoutKey, framingKey, imageKey, faceKey, strapColor: s.strapColor, strapScale };
     start();
@@ -1133,8 +1152,11 @@ export function mountLanyard(container, options = {}) {
     return hits[0] || null;
   };
 
+  // в режиме passthrough canvas не ловит мышь: события слушаем на window, курсор ставим на <html>
+  const target = s.passthrough ? window : canvas;
+  const cursorEl = s.passthrough ? document.documentElement : canvas;
   const setCursor = value => {
-    if (canvas.style.cursor !== value) canvas.style.cursor = value;
+    if (cursorEl.style.cursor !== value) cursorEl.style.cursor = value;
   };
 
   const flip = point => {
@@ -1162,7 +1184,7 @@ export function mountLanyard(container, options = {}) {
       target: hit.point.clone()
     };
     press = { x: event.clientX, y: event.clientY, time: performance.now(), point: hit.point.clone() };
-    canvas.setPointerCapture?.(event.pointerId);
+    if (!s.passthrough) canvas.setPointerCapture?.(event.pointerId);
     setCursor('grabbing');
     event.preventDefault();
     start();
@@ -1187,7 +1209,7 @@ export function mountLanyard(container, options = {}) {
     sim.grab = null;
     if (press && event.type === 'pointerup' && performance.now() - press.time < 450) flip(press.point);
     press = null;
-    canvas.releasePointerCapture?.(event.pointerId);
+    if (!s.passthrough) canvas.releasePointerCapture?.(event.pointerId);
     setCursor(hovering && event.pointerType !== 'touch' ? 'grab' : '');
     start();
   };
@@ -1198,17 +1220,17 @@ export function mountLanyard(container, options = {}) {
     if (pickCard()) event.preventDefault();
   };
 
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
-  canvas.addEventListener('lostpointercapture', onPointerUp);
-  canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+  target.addEventListener('pointerdown', onPointerDown);
+  target.addEventListener('pointermove', onPointerMove);
+  target.addEventListener('pointerup', onPointerUp);
+  target.addEventListener('pointercancel', onPointerUp);
+  if (!s.passthrough) canvas.addEventListener('lostpointercapture', onPointerUp);
+  target.addEventListener('touchstart', onTouchStart, { passive: false });
 
   const resize = () => {
     view.width = Math.max(1, container.clientWidth);
     view.height = Math.max(1, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.passthrough ? 1.5 : 2));
     renderer.setSize(view.width, view.height, false);
     apply();
     render();
@@ -1234,12 +1256,13 @@ export function mountLanyard(container, options = {}) {
     resizeObserver.disconnect();
     intersectionObserver.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('pointermove', onPointerMove);
-    canvas.removeEventListener('pointerup', onPointerUp);
-    canvas.removeEventListener('pointercancel', onPointerUp);
+    target.removeEventListener('pointerdown', onPointerDown);
+    target.removeEventListener('pointermove', onPointerMove);
+    target.removeEventListener('pointerup', onPointerUp);
+    target.removeEventListener('pointercancel', onPointerUp);
     canvas.removeEventListener('lostpointercapture', onPointerUp);
-    canvas.removeEventListener('touchstart', onTouchStart);
+    target.removeEventListener('touchstart', onTouchStart);
+    setCursor('');
     [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
     [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
     [frontTexture, backTexture, strapTexture, grain, weave].forEach(texture => texture.dispose());
