@@ -366,17 +366,35 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .badge-fallback { position: absolute; left: 50%; top: 20%; height: 62%; aspect-ratio: 1.6 / 2.25; object-fit: cover; translate: -50% 0; border-radius: 14px; background: #fff; }
 .badge-stage.is-live .badge-fallback { display: none; }
 #about { position: relative; }
-/* рейка сверху: к краям плавно гаснет, при наведении чуть светится; к ней крепится лента бейджа */
+/* рейка сверху: к краям плавно гаснет, к ней крепится лента бейджа */
+/* Свечение как у React Bits BorderGlow, но только на линии: --x — где курсор по горизонтали,
+   --p — насколько он близко к линии (0…1). Цвет — тёплый белый, glowColor "40 80 80" */
 .badge-rail {
-  position: absolute; left: 0; right: 0; top: 28px; height: 2px; z-index: 19;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.22) 22%, rgba(255,255,255,.3) 50%, rgba(255,255,255,.22) 78%, transparent);
-  transition: background .5s var(--spring), box-shadow .5s var(--spring), filter .5s var(--spring);
+  --x: 50%; --p: 0;
+  --glow: 40deg 80% 80%;
+  position: absolute; left: 0; right: 0; top: 8px; height: 40px; z-index: 19; pointer-events: none;
+  background: linear-gradient(rgb(255 255 255 / 22%) 0 0) center / 100% 1px no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
 }
-.badge-rail::before { content: ''; position: absolute; inset: -12px 0; } /* зона наведения пошире самой линии */
-.badge-rail:hover {
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.5) 22%, rgba(255,255,255,.75) 50%, rgba(255,255,255,.5) 78%, transparent);
-  filter: drop-shadow(0 0 6px rgba(255,255,255,.45));
+.badge-rail::before, .badge-rail::after {
+  content: ''; position: absolute; left: 0; right: 0; pointer-events: none;
+  opacity: var(--p); transition: opacity .25s ease-out; mix-blend-mode: plus-lighter;
 }
+/* яркий участок самой линии под курсором */
+.badge-rail::before {
+  top: calc(50% - .5px); height: 1px;
+  background: linear-gradient(90deg, transparent calc(var(--x) - 160px), hsl(var(--glow)) var(--x), transparent calc(var(--x) + 160px));
+}
+/* мягкий ореол вокруг него */
+.badge-rail::after {
+  inset: 0;
+  background:
+    radial-gradient(70px 3px at var(--x) 50%, hsl(var(--glow) / 60%), transparent),
+    radial-gradient(150px 9px at var(--x) 50%, hsl(var(--glow) / 30%), transparent),
+    radial-gradient(240px 18px at var(--x) 50%, hsl(var(--glow) / 12%), transparent);
+}
+.badge-rail.is-far::before, .badge-rail.is-far::after { transition-duration: .75s; }
 #badge-overlay { position: absolute; inset: 0 0 -25vh 0; height: auto; z-index: 20; pointer-events: none; overflow: hidden; }
 .lanyard { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .lanyard-canvas { display: block; width: 100%; height: 100%; }
@@ -1106,6 +1124,27 @@ if ('requestIdleCallback' in window) requestIdleCallback(kick, { timeout: 1500 }
 else setTimeout(kick, 300);
 </script>
 
+<!-- Свечение рейки: следим, где курсор и насколько он близко к линии -->
+<script>
+(() => {
+  const rail = document.getElementById('badge-rail');
+  if (!rail || matchMedia('(hover: none)').matches) return;
+  let x = -1e4, y = -1e4, queued = 0;
+  const update = () => {
+    queued = 0;
+    const r = rail.getBoundingClientRect();
+    const p = Math.max(0, 1 - Math.abs(y - (r.top + r.height / 2)) / 90);
+    rail.style.setProperty('--x', `${(x - r.left).toFixed(1)}px`);
+    rail.style.setProperty('--p', p.toFixed(3));
+    rail.classList.toggle('is-far', p === 0);
+  };
+  const queue = () => { if (!queued) queued = requestAnimationFrame(update); };
+  addEventListener('pointermove', (e) => { x = e.clientX; y = e.clientY; queue(); }, { passive: true });
+  addEventListener('scroll', queue, { passive: true });
+  document.addEventListener('pointerleave', () => { y = -1e4; queue(); });
+})();
+</script>
+
 <!-- Бейдж на ленте: грузим, только когда секция About близко к экрану -->
 <script type="module">
 const badge = document.getElementById('badge-stage');
@@ -1130,7 +1169,7 @@ if (badge && canGL) {
         metal: 'graphite',
         strapColor: '#1c1c1f',
         anchor: () => spot().x,
-        anchorTopPx: () => document.getElementById('badge-rail').offsetTop + 1,
+        anchorTopPx: () => { const r = document.getElementById('badge-rail'); return r.offsetTop + r.offsetHeight / 2; },
         cardTopPx: () => Math.round(spot().top + spot().h * 0.16),
         cardHeightPx: () => Math.round(spot().h * 0.66),
         damping: 0.75,

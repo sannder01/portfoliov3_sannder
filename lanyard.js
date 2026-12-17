@@ -1171,11 +1171,40 @@ export function mountLanyard(container, options = {}) {
     body.angular.addScaledVector(up, FLIP_SPIN * direction);
   };
 
+  // Если тянешь карточку за край контейнера (мышью или скроллом страницы с зажатой ЛКМ) —
+  // отпускаем её, и лента с отскоком возвращает карточку на место
+  let lastPointer = null;
+  let grabPointerId = null;
+  const EDGE = 8;
+  const outOfBounds = p => {
+    const r = canvas.getBoundingClientRect();
+    return p.clientX < r.left + EDGE || p.clientX > r.right - EDGE || p.clientY < r.top + EDGE || p.clientY > r.bottom - EDGE;
+  };
+  const release = () => {
+    if (!sim.grab) return;
+    sim.grab = null;
+    press = null;
+    if (!s.passthrough && grabPointerId != null) canvas.releasePointerCapture?.(grabPointerId);
+    grabPointerId = null;
+    hovering = false;
+    setCursor('');
+    start();
+  };
+  const onScroll = () => {
+    if (!sim.grab || !lastPointer) return;
+    if (outOfBounds(lastPointer)) return release();
+    toPointer(lastPointer);
+    raycaster.ray.at(sim.grab.reach, sim.grab.target);
+    start();
+  };
+
   const onPointerDown = event => {
     if (!s.interactive || event.button > 0) return;
     toPointer(event);
     const hit = pickCard();
     if (!hit) return;
+    lastPointer = { clientX: event.clientX, clientY: event.clientY };
+    grabPointerId = event.pointerId;
     sim.grab = {
       local: hit.point.clone().sub(sim.body.position).applyQuaternion(sim.body.quaternion.clone().invert()),
       rotation: sim.body.quaternion.clone(),
@@ -1194,6 +1223,8 @@ export function mountLanyard(container, options = {}) {
     if (!s.interactive) return;
     toPointer(event);
     if (sim.grab) {
+      lastPointer = { clientX: event.clientX, clientY: event.clientY };
+      if (outOfBounds(lastPointer)) return release();
       if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) press = null;
       raycaster.ray.at(sim.grab.reach, sim.grab.target);
       start();
@@ -1226,6 +1257,7 @@ export function mountLanyard(container, options = {}) {
   target.addEventListener('pointercancel', onPointerUp);
   if (!s.passthrough) canvas.addEventListener('lostpointercapture', onPointerUp);
   target.addEventListener('touchstart', onTouchStart, { passive: false });
+  window.addEventListener('scroll', onScroll, { passive: true });
 
   const resize = () => {
     view.width = Math.max(1, container.clientWidth);
@@ -1262,6 +1294,7 @@ export function mountLanyard(container, options = {}) {
     target.removeEventListener('pointercancel', onPointerUp);
     canvas.removeEventListener('lostpointercapture', onPointerUp);
     target.removeEventListener('touchstart', onTouchStart);
+    window.removeEventListener('scroll', onScroll);
     setCursor('');
     [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
     [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
